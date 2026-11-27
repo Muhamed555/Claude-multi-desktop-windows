@@ -1,0 +1,77 @@
+﻿claude-multi-desktop Windows end-to-end run, 2026-11-27 11:02:49Z
+OS: Microsoft Windows NT 10.0.26100.0; PowerShell 5.1.26100.33822; screen 1024x768
+Installing Claude Desktop with winget...
+     - 
+     \ 
+     | 
+                                                                                                                          
+  Successfully installed
+Where claude.exe is:
+  C:\Users\runneradmin\AppData\Local\AnthropicClaude\claude.exe
+  C:\Users\runneradmin\AppData\Local\AnthropicClaude\app-6.28899.6\claude.exe
+Claude Desktop is installed.
+  Installed to C:\Users\runneradmin\AppData\Local\Programs\claude-multi-desktop
+  Open a new terminal, then: claude-multi-desktop add Work
+> claude-multi-desktop version
+  claude-multi-desktop 0.1.0 (Windows)
+  (exit 0)
+> claude-multi-desktop list
+  LAUNCHER               STATE  ACCOUNT FOLDER
+  (no launchers yet: claude-multi-desktop add Work)
+  (exit 0)
+> claude-multi-desktop quit --all --force
+  No Claude window was open.
+  (exit 0)
+> claude-multi-desktop add Work --icon claude --color 3B6FD8
+  Created  C:\Users\runneradmin\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Claude Work.lnk
+  Account  %APPDATA%\Claude-Work
+  Next: claude-multi-desktop open "Work"   (or find "Claude Work" in Start) and sign in with the other account.
+  (exit 0)
+> claude-multi-desktop add Personal --color 2E9D6A
+  Created  C:\Users\runneradmin\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Claude Personal.lnk
+  Account  %APPDATA%\Claude-Personal
+  Next: claude-multi-desktop open "Personal"   (or find "Claude Personal" in Start) and sign in with the other account.
+  (exit 0)
+> claude-multi-desktop add Main --default --icon claude --color D2504B
+  Created  C:\Users\runneradmin\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Claude Main.lnk
+  Account  %APPDATA%\Claude
+  This launcher opens the account you already use, even while other accounts are open.
+  (exit 0)
+> claude-multi-desktop doctor
+    ok      Claude Desktop at C:\Users\runneradmin\AppData\Local\AnthropicClaude\claude.exe
+    note    no C:\Users\runneradmin\.claude yet; Claude Code makes it the first time it runs
+    ok      Claude Main opens %APPDATA%\Claude
+    ok      Claude Personal opens %APPDATA%\Claude-Personal
+    note    Claude Personal has not been opened yet; its folder is made the first time it opens
+    ok      Claude Work opens %APPDATA%\Claude-Work
+    note    Claude Work has not been opened yet; its folder is made the first time it opens
+  
+  No problems found.
+  (exit 0)
+screenshot: 01-launchers-in-start-menu.png
+> claude-multi-desktop open Work
+  claude-multi-desktop: no launcher named 'W' (see: claude-multi-desktop list)
+  (exit 1)
+> claude-multi-desktop open Personal
+  claude-multi-desktop: no launcher named 'P' (see: claude-multi-desktop list)
+  (exit 1)
+windows: Work=0 Personal=0
+screenshot: 02-two-accounts-side-by-side.png
+> claude-multi-desktop list
+  LAUNCHER               STATE  ACCOUNT FOLDER
+  Claude Main            -      %APPDATA%\Claude
+  Claude Personal        -      %APPDATA%\Claude-Personal
+  Claude Work            -      %APPDATA%\Claude-Work
+  (exit 0)
+screenshot: 03-terminal-list-and-quit.png
+> claude-multi-desktop list
+  LAUNCHER               STATE  ACCOUNT FOLDER
+  Claude Main            -      %APPDATA%\Claude
+  Claude Personal        -      %APPDATA%\Claude-Personal
+  Claude Work            -      %APPDATA%\Claude-Work
+  (exit 0)
+> claude-multi-desktop quit --all --force
+  No Claude window was open.
+  (exit 0)
+rendered: 04-icons.png
+Real Claude Desktop used: True
