@@ -16,13 +16,15 @@ $env:APPDATA = "$T\roaming"; $env:LOCALAPPDATA = "$T\local"; $env:USERPROFILE = 
 $env:CMD_APPS_DIR = "$T\apps"; $env:CLAUDE_APP = "$T\Claude\claude.exe"; $env:CLAUDE_CONFIG_DIR = "$T\home\.claude"
 $Support = $env:APPDATA
 
-# A stand-in for Claude: a window that closes when asked (WM_CLOSE), or refuses to when STUBBORN is set.
+# A stand-in for Claude: a window that closes when asked (WM_CLOSE); with STUBBORN set it refuses and stays on screen,
+# with TRAY set it hides and keeps running, as the real Claude Desktop does on Windows.
 Add-Type -OutputAssembly $env:CLAUDE_APP -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
 using System; using System.Windows.Forms;
 public static class StandInClaude {
   [STAThread] public static void Main() {
     var f = new Form(); f.Text = "Stand-in Claude"; f.Width = 360; f.Height = 140;
     if (Environment.GetEnvironmentVariable("STUBBORN") != null) f.FormClosing += (s, e) => { e.Cancel = true; };
+    if (Environment.GetEnvironmentVariable("TRAY") != null) f.FormClosing += (s, e) => { e.Cancel = true; f.Hide(); };
     Application.Run(f);
   }
 }
@@ -185,6 +187,9 @@ try {
   Check 'quit --all' { (Run quit --all) -eq 0 }
   Check 'every account is closed' { (Run list) -eq 0 -and -not (Line ' open ') }
   Check 'quit --all with nothing open says so' { (Run quit --all) -eq 0 -and (Has 'No Claude window was open') }
+  $env:TRAY = '1'; Start-Claude $work | Out-Null; Remove-Item Env:TRAY
+  Check 'quit ends an account that went to the tray' { (Run quit Work) -eq 0 -and (Has 'Quit     Claude Work (its window closed') }
+  Check 'the tray account is closed' { (Run list) -eq 0 -and -not (Line '^Claude Work +open') }
   Check 'refuse quit with no name' { (Run quit) -ne 0 }
   Check 'refuse quit for a missing launcher' { (Run quit Nobody) -ne 0 }
   $env:STUBBORN = '1'; Start-Claude $work | Out-Null; Remove-Item Env:STUBBORN
@@ -243,3 +248,4 @@ try {
 Write-Host ''
 Write-Host "$script:pass passed, $script:fail failed"
 if ($script:fail -ne 0) { exit 1 }
+exit 0   # explicit: CI's PowerShell wrapper would otherwise exit with the last native command's code

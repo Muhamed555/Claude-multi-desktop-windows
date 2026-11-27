@@ -57,7 +57,7 @@ claude-multi-desktop remove NAME [--delete-data]
 | What it runs | `open -n -a Claude.app --args --user-data-dir=…` | `claude.exe --user-data-dir="%APPDATA%\Claude-NAME"` |
 | Sign-in and chats | `~/Library/Application Support/Claude-NAME` | `%APPDATA%\Claude-NAME` |
 | Icon | `.icns` drawn with AppKit | `.ico` drawn with System.Drawing, in `%LOCALAPPDATA%\claude-multi-desktop\icons` |
-| Quit | SIGTERM (as Cmd-Q) | `taskkill` without `/F` (as clicking X); `--force` ends what stays open |
+| Quit | SIGTERM (as Cmd-Q) | `taskkill` without `/F` (as clicking X), then ends what is left in the tray; `--force` ends a window that stays open |
 | Shared Claude Code setup | `~/.claude` | `%USERPROFILE%\.claude` |
 
 Every launcher is an ordinary shortcut to the claude.exe you already have, using Electron's public `--user-data-dir` flag. Nothing is copied or patched and nothing runs in the background; when Claude updates, every account gets the update. The shortcut itself is the only record: its Description field holds the icon style and colour.
@@ -88,8 +88,8 @@ CI runs it with the tool on both Windows PowerShell 5.1 and PowerShell 7.
 
 ## Known limits
 
-- **One taskbar group.** All accounts run the same claude.exe, which sets its own taskbar ID, so Windows groups their windows under one taskbar button. Each launcher still has its own icon in Start and when pinned.
-- **Claude may stay in the tray** when its window is closed. If `quit` reports an account as still open, add `--force`.
+- **One taskbar group.** All accounts run the same claude.exe, which sets its own taskbar ID, so Windows groups their windows under one taskbar button (visible in the side-by-side screenshot). Each launcher still has its own icon in Start and when pinned.
+- **Claude goes to the tray when its window closes** and keeps running. `quit` closes the window first (so Claude can save its state), then ends what is left in the tray. It stops and reports instead only when a window stays on screen, which may be a question for you; `--force` ends that too.
 - Not ported from the Mac version: Homebrew/npm/PyPI packages, the `.pkg`/`.dmg` installers and the double-click manager app. `install.ps1` replaces them.
 
 ## License

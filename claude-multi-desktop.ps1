@@ -173,7 +173,22 @@ function Read-IconBitmap([string]$path) {
 function Get-ClaudeBitmap([string]$exe) {
   $ico = Join-Path (Split-Path -Parent $exe) 'app.ico'   # Squirrel installs keep the app icon here at full size
   if (Test-Path -LiteralPath $ico) { try { return (Read-IconBitmap $ico) } catch { } }
-  # ponytail: ExtractAssociatedIcon gives 32x32, so the badge style looks soft without app.ico; SHGetImageList for 256px if it matters
+  try {   # the 256 px icon inside claude.exe; ExtractAssociatedIcon below only gives 32 px
+    if (-not ('CmdShellIcon' -as [type])) {
+      Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class CmdShellIcon {
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+  public static extern int SHDefExtractIcon(string file, int index, uint flags, out IntPtr large, out IntPtr small, uint sizes);
+}
+'@
+    }
+    $large = [IntPtr]::Zero; $small = [IntPtr]::Zero
+    if ([CmdShellIcon]::SHDefExtractIcon($exe, 0, 0, [ref]$large, [ref]$small, 256 + (16 -shl 16)) -eq 0 -and $large -ne [IntPtr]::Zero) {
+      $bmp = [System.Drawing.Icon]::FromHandle($large).ToBitmap()
+      if ($bmp.Width -ge 128) { return $bmp }
+    }
+  } catch { }
   $i = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
   if ($i) { return $i.ToBitmap() }
   $null
@@ -316,6 +331,7 @@ function Get-AccountPids([string]$dir, $procs) {
   }
 }
 
+function Has-Window([int]$i) { $p = Get-Process -Id $i -ErrorAction SilentlyContinue; [bool]$p -and $p.MainWindowHandle -ne [IntPtr]::Zero }
 function Still-Running($pids) { foreach ($i in @($pids)) { if ($i -and (Get-Process -Id $i -ErrorAction SilentlyContinue)) { $i } } }
 
 # --- Commands -------------------------------------------------------------------------------------
@@ -464,15 +480,25 @@ function Cmd-Quit([string[]]$a) {
     foreach ($p in $t.Pids) { & cmd.exe /c "taskkill /PID $p >nul 2>&1" }
     $every += $t.Pids
   }
-  $deadline = (Get-Date).AddSeconds($secs)
-  while ((Get-Date) -lt $deadline -and @(Still-Running $every).Count -gt 0) { Start-Sleep -Milliseconds 200 }
+  # Claude Desktop on Windows hides to the tray when its window closes and keeps running. A process that is still
+  # alive with no visible window is in the tray, not asking anything, so waiting longer is pointless.
+  $start = Get-Date; $deadline = $start.AddSeconds($secs)
+  while ((Get-Date) -lt $deadline) {
+    $alive = @(Still-Running $every)
+    if ($alive.Count -eq 0) { break }
+    if (((Get-Date) - $start).TotalSeconds -ge 3 -and @($alive | Where-Object { Has-Window $_ }).Count -eq 0) { break }
+    Start-Sleep -Milliseconds 200
+  }
 
   $alive = @(Still-Running $every); $closed = $false; $stuck = $false
   foreach ($t in $targets) {
     if ($t.Pids.Count -eq 0) { if (-not $all) { Say "Not open $($t.Label)" }; continue }
     $left = @($t.Pids | Where-Object { $alive -contains $_ })
     if ($left.Count -eq 0) { $closed = $true; Say "Quit     $($t.Label)" }
-    elseif ($force) {
+    elseif (@($left | Where-Object { Has-Window $_ }).Count -eq 0) {   # its window closed; it only sits in the tray
+      foreach ($p in $left) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
+      $closed = $true; Say "Quit     $($t.Label) (its window closed; ended it in the tray)"
+    } elseif ($force) {
       foreach ($p in $left) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
       $closed = $true; Say "Forced   $($t.Label): ended after ${secs}s"
     } else { $stuck = $true; Say "Running  $($t.Label): still open after ${secs}s" }
