@@ -90,6 +90,7 @@ CI runs it with the tool on both Windows PowerShell 5.1 and PowerShell 7.
 
 - **One taskbar group.** All accounts run the same claude.exe, which sets its own taskbar ID, so Windows groups their windows under one taskbar button (visible in the side-by-side screenshot). Each launcher still has its own icon in Start and when pinned.
 - **Claude goes to the tray when its window closes** and keeps running. `quit` closes the window first (so Claude can save its state), then ends what is left in the tray. It stops and reports instead only when a window stays on screen, which may be a question for you; `--force` ends that too.
+- **The `claude` icon style looks soft.** On the Claude Desktop build tested (6.28899.6) only a 32 px icon could be read from claude.exe, so the badge icon is scaled up. The `letter` and picture styles are sharp.
 - Not ported from the Mac version: Homebrew/npm/PyPI packages, the `.pkg`/`.dmg` installers and the double-click manager app. `install.ps1` replaces them.
 
 ## License
