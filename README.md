@@ -4,6 +4,10 @@
 
 A Windows port of [jackson-cmd/claude-multi-desktop](https://github.com/jackson-cmd/claude-multi-desktop) (macOS, MIT). Same commands, same behaviour, rewritten in PowerShell. One script, no dependencies, works with the Windows PowerShell that ships with Windows (5.1) and with PowerShell 7. It never modifies Claude Desktop.
 
+[![tests](https://github.com/Muhamed555/claude-multi-desktop-windows/actions/workflows/windows.yml/badge.svg)](https://github.com/Muhamed555/claude-multi-desktop-windows/actions/workflows/windows.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-lightgrey.svg)
+
 > **Unofficial, for legitimate use only.** Built for one person with, say, a personal and a work Claude account. Do not use it to get around usage limits or to share accounts. Not affiliated with Anthropic.
 
 ![Two Claude Desktop accounts open side by side](screenshots/02-two-accounts-side-by-side.png)
@@ -13,10 +17,12 @@ A Windows port of [jackson-cmd/claude-multi-desktop](https://github.com/jackson-
 You need Windows 10 or 11 and [Claude Desktop](https://claude.ai/download).
 
 ```powershell
-git clone -b claude-multi-desktop-windows https://github.com/Muhamed555/vercel-test claude-multi-desktop
-cd claude-multi-desktop
-.\install.ps1                              # copies it to %LOCALAPPDATA%\Programs and adds it to your PATH
+git clone https://github.com/Muhamed555/claude-multi-desktop-windows
+cd claude-multi-desktop-windows
+powershell -ExecutionPolicy Bypass -File .\install.ps1   # copies it to %LOCALAPPDATA%\Programs and adds it to your PATH
 ```
+
+No git? On the GitHub page click **Code → Download ZIP**, extract it, open PowerShell in the extracted folder and run the last line above.
 
 Open a new terminal, then:
 
@@ -28,7 +34,7 @@ claude-multi-desktop add Main --default    # a launcher for the account you alre
 
 **Claude Work** and **Claude Main** are now in your Start menu. Pin them to the taskbar or Start and click whichever account you want; both stay open side by side.
 
-If `install.ps1` is blocked by the execution policy, run it as `powershell -ExecutionPolicy Bypass -File .\install.ps1`. The installed `claude-multi-desktop` command is a `.cmd` file and is not affected by the policy. To uninstall: `.\install.ps1 -Uninstall` (your launchers and account folders are kept).
+`-ExecutionPolicy Bypass` applies to that one run only; it changes no setting. The installed `claude-multi-desktop` command is a `.cmd` file and is not affected by the policy. To uninstall: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall` (your launchers and account folders are kept).
 
 ## Commands
 
@@ -66,11 +72,16 @@ Claude Desktop is looked for in `%LOCALAPPDATA%\AnthropicClaude`, `%LOCALAPPDATA
 
 ## Sessions talk across accounts
 
-Claude Code in every account reads the same `%USERPROFILE%\.claude`, so skills, `CLAUDE.md`, memory and MCP servers are shared, and sessions in different accounts can message each other with Claude Code's `ListAgents` and `SendMessage` tools. `claude-multi-desktop peers` shows which session runs in which account. The `account-handoff` Claude Code plugin in `plugins/` does such hand-overs carefully (it refuses to move work because an account hit a usage limit).
+Claude Code in every account reads the same `%USERPROFILE%\.claude`, so skills, `CLAUDE.md`, memory and MCP servers are shared, and sessions in different accounts can message each other with Claude Code's `ListAgents` and `SendMessage` tools. `claude-multi-desktop peers` shows which session runs in which account. The `account-handoff` Claude Code plugin in `plugins/` does such hand-overs carefully (it refuses to move work because an account hit a usage limit). Install it in Claude Code with:
+
+```text
+/plugin marketplace add Muhamed555/claude-multi-desktop-windows
+/plugin install account-handoff@multi-desktop-windows
+```
 
 ## Screenshots
 
-These are taken by CI on a real Windows machine (`.github/workflows/windows.yml` runs `tests\screenshots.ps1`). The log of that run is [`screenshots/ci-log.txt`](screenshots/ci-log.txt).
+These are taken on a real Windows machine with the real Claude Desktop: run the `windows` workflow by hand (**Actions → windows → Run workflow**) and its `screenshots` job runs `tests\screenshots.ps1` and commits fresh ones. The log of that run is [`screenshots/ci-log.txt`](screenshots/ci-log.txt).
 
 | Launchers in the Start menu | `list` and `quit --all` in a terminal |
 |---|---|

@@ -1,13 +1,13 @@
 {
   "name": "account-handoff",
-  "version": "0.1.3",
-  "description": "Hand a task or a question to a Claude Code session running in another Claude Desktop account on this PC, and relay its reply",
+  "version": "0.1.0",
+  "description": "Hand a task or a question to a Claude Code session running in another Claude Desktop account on this PC, and relay its reply (Windows port of jackson-cmd/claude-multi-desktop)",
   "author": {
-    "name": "claude-multi-desktop contributors",
-    "url": "https://github.com/jackson-cmd/claude-multi-desktop"
+    "name": "claude-multi-desktop for Windows contributors",
+    "url": "https://github.com/Muhamed555/claude-multi-desktop-windows"
   },
-  "homepage": "https://jackson-cmd.github.io/claude-multi-desktop/",
-  "repository": "https://github.com/jackson-cmd/claude-multi-desktop",
+  "homepage": "https://github.com/Muhamed555/claude-multi-desktop-windows",
+  "repository": "https://github.com/Muhamed555/claude-multi-desktop-windows",
   "license": "MIT",
   "keywords": [
     "claude-desktop",

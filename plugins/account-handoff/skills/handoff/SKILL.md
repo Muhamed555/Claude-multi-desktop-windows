@@ -56,5 +56,5 @@ and ask the user before anything that changes things outside this session (pushi
 - **The other session is not listed.** It has to be running: open its account from its launcher and start or resume
   the session there. `claude-multi-desktop peers` lists the live ones.
 - **`claude-multi-desktop` is not installed.** Hand-overs still work when `ListAgents` shows the session; only the
-  account column of `peers` is missing. Install it on Windows from this repository (`.\install.ps1`); on a Mac see
+  account column of `peers` is missing. On Windows install it from https://github.com/Muhamed555/claude-multi-desktop-windows; on a Mac see
   https://github.com/jackson-cmd/claude-multi-desktop.

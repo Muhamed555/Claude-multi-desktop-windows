@@ -1,22 +1,22 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "multi-desktop",
+  "name": "multi-desktop-windows",
   "description": "Claude Code plugin for claude-multi-desktop: hand work between Claude Code sessions in different Claude Desktop accounts on one PC",
   "owner": {
-    "name": "claude-multi-desktop"
+    "name": "claude-multi-desktop for Windows"
   },
   "plugins": [
     {
       "name": "account-handoff",
       "description": "Hand a task or a question to a Claude Code session running in another Claude Desktop account on this PC, and relay its reply",
-      "version": "0.1.3",
+      "version": "0.1.0",
       "author": {
-        "name": "claude-multi-desktop contributors",
-        "url": "https://github.com/jackson-cmd/claude-multi-desktop"
+        "name": "claude-multi-desktop for Windows contributors",
+        "url": "https://github.com/Muhamed555/claude-multi-desktop-windows"
       },
       "source": "./plugins/account-handoff",
       "category": "productivity",
-      "homepage": "https://jackson-cmd.github.io/claude-multi-desktop/",
+      "homepage": "https://github.com/Muhamed555/claude-multi-desktop-windows",
       "license": "MIT",
       "keywords": [
         "claude-desktop",

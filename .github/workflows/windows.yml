@@ -2,22 +2,22 @@ name: windows
 
 on:
   push:
-    branches: [claude-multi-desktop-windows]
-  workflow_dispatch:
+  pull_request:
+  workflow_dispatch:   # run by hand to also take fresh screenshots with the real Claude Desktop
 
 permissions:
-  contents: write   # the last step commits the screenshots back to this branch
+  contents: read
 
 concurrency:
   group: windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Every script parses
         shell: powershell
@@ -29,6 +29,16 @@ jobs:
           }
           if ($bad) { exit 1 }
 
+      - name: Every file states the same version
+        shell: powershell
+        run: |
+          $v = [regex]::Match((Get-Content -Raw claude-multi-desktop.ps1), "VERSION = '([^']+)'").Groups[1].Value
+          $plugin = (Get-Content -Raw plugins/account-handoff/.claude-plugin/plugin.json | ConvertFrom-Json).version
+          $market = (Get-Content -Raw .claude-plugin/marketplace.json | ConvertFrom-Json).plugins[0].version
+          $log = (Get-Content -Raw CHANGELOG.md) -match "## $([regex]::Escape($v))"
+          Write-Host "script $v, plugin $plugin, marketplace $market, changelog entry $log"
+          if ($plugin -ne $v -or $market -ne $v -or -not $log) { exit 1 }
+
       - name: Tests, tool on Windows PowerShell 5.1
         shell: powershell
         run: .\tests\test.ps1
@@ -39,14 +49,40 @@ jobs:
           CMD_TEST_SHELL: pwsh
         run: .\tests\test.ps1
 
+      - name: Install, run the installed command, uninstall
+        shell: powershell
+        run: |
+          $bin = Join-Path $env:LOCALAPPDATA 'Programs\claude-multi-desktop\bin'
+          function UserPath { @(([string][Environment]::GetEnvironmentVariable('Path', 'User')).Split(';')) }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+          $v = & "$bin\claude-multi-desktop.cmd" version
+          Write-Host "installed: $v"
+          if ($LASTEXITCODE -ne 0 -or $v -notmatch '\(Windows\)') { Write-Host 'installed command did not run'; exit 1 }
+          if ((UserPath) -notcontains $bin) { Write-Host 'bin folder not on the user PATH'; exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+          if (@(UserPath | Where-Object { $_ -eq $bin }).Count -ne 1) { Write-Host 'installing twice duplicated the PATH entry'; exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
+          if ((Test-Path $bin) -or ((UserPath) -contains $bin)) { Write-Host 'uninstall left files or PATH behind'; exit 1 }
+          Write-Host 'install, reinstall and uninstall ok'
+          exit 0
+
+  # Installs the real Claude Desktop, opens two accounts and commits screenshots back. Only when run by hand
+  # (Actions tab > windows > Run workflow), so pushes and pull requests stay quick and never write to the repo.
+  screenshots:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
       - name: End to end with Claude Desktop, and screenshots
-        if: always()
-        continue-on-error: true
         shell: powershell
         run: .\tests\screenshots.ps1
 
       - name: Commit the screenshots to this branch
-        if: always()
         shell: bash
         run: |
           git config user.name "github-actions[bot]"

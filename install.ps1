@@ -17,6 +17,8 @@ if ($Uninstall) {
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'claude-multi-desktop.ps1') -Destination $dest -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\claude-multi-desktop.cmd') -Destination $bin -Force
+# A downloaded ZIP marks every file as "from the internet"; clear that on the installed copies.
+Get-ChildItem -LiteralPath $dest -Recurse -File | Unblock-File
 if ($parts -notcontains $bin) { [Environment]::SetEnvironmentVariable('Path', (@($parts) + $bin) -join ';', 'User') }
 Write-Output "Installed to $dest"
 Write-Output 'Open a new terminal, then: claude-multi-desktop add Work'
