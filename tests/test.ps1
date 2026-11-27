@@ -53,9 +53,15 @@ function Check([string]$name, [scriptblock]$b) {
 }
 function Lnk([string]$n) { (New-Object -ComObject WScript.Shell).CreateShortcut("$env:CMD_APPS_DIR\Claude $n.lnk") }
 function IconOf([string]$n) { (Lnk $n).IconLocation -replace ',-?\d+$', '' }
+# An .ico with 4 frames whose 256 px frame decodes as a 256x256 PNG (read by hand: see Read-IconBitmap in the tool).
 function Valid-Icon([string]$p) {
+  if (-not $p -or -not (Test-Path -LiteralPath $p)) { return $false }
   Add-Type -AssemblyName System.Drawing
-  (Test-Path -LiteralPath $p) -and (New-Object System.Drawing.Icon -ArgumentList $p, 256, 256).ToBitmap().Width -eq 256
+  $b = [IO.File]::ReadAllBytes($p)
+  if ([BitConverter]::ToUInt16($b, 2) -ne 1 -or [BitConverter]::ToUInt16($b, 4) -ne 4 -or $b[6] -ne 0) { return $false }
+  $len = [BitConverter]::ToInt32($b, 14); $off = [BitConverter]::ToInt32($b, 18)
+  $img = [System.Drawing.Image]::FromStream((New-Object IO.MemoryStream -ArgumentList $b, $off, $len))
+  $img.Width -eq 256 -and $img.Height -eq 256
 }
 function Has([string]$text) { $script:Out.Contains($text) }
 function Line([string]$re) { [bool](($script:Out -split "`n") -match $re) }

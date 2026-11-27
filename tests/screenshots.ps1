@@ -141,7 +141,10 @@ Write-Host ''; Write-Host 'PS> claude-multi-desktop list' -ForegroundColor Yello
 "@
 $demoFile = Join-Path $env:RUNNER_TEMP 'demo.ps1'; Set-Content -Path $demoFile -Value $demo -Encoding UTF8
 $term = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$demoFile`"" -PassThru
-$tw = Window-Of $term.Id 20
+Start-Sleep -Seconds 3
+# On Windows 11 / Server 2025 the console opens in Windows Terminal, which owns the window, not powershell.exe.
+$wt = Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+$tw = if ($wt) { $wt.MainWindowHandle } else { Window-Of $term.Id 20 }
 Place $tw 0 0 $Screen.Width $Screen.Height
 Start-Sleep -Seconds 30   # quit --all waits up to 20 s for each window
 Shot '03-terminal-list-and-quit'
@@ -157,8 +160,9 @@ if ($icons.Count) {
   $g = [System.Drawing.Graphics]::FromImage($bmp); $g.Clear([System.Drawing.Color]::White); $g.TextRenderingHint = 'AntiAliasGridFit'
   $font = New-Object System.Drawing.Font -ArgumentList 'Segoe UI', 16
   for ($i = 0; $i -lt $icons.Count; $i++) {
-    $ico = New-Object System.Drawing.Icon -ArgumentList $icons[$i].FullName, 256, 256
-    $g.DrawImage($ico.ToBitmap(), [single]($i * $cell + 22), [single]20, [single]256, [single]256)
+    $b = [IO.File]::ReadAllBytes($icons[$i].FullName)   # frame 0 is the 256 px PNG (see Make-Icon)
+    $img = [System.Drawing.Image]::FromStream((New-Object IO.MemoryStream -ArgumentList $b, ([BitConverter]::ToInt32($b, 18)), ([BitConverter]::ToInt32($b, 14))))
+    $g.DrawImage($img, [single]($i * $cell + 22), [single]20, [single]256, [single]256)
     $g.DrawString(($icons[$i].BaseName -replace '-[0-9a-f]{8}$', ''), $font, [System.Drawing.Brushes]::Black, [single]($i * $cell + 22), [single]300)
   }
   $g.Dispose(); $bmp.Save((Join-Path $Out '04-icons.png'), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()

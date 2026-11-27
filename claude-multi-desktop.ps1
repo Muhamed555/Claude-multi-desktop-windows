@@ -153,9 +153,26 @@ function Need-Ours([string]$n) {
 # --- Icons ----------------------------------------------------------------------------------------
 # Only the picture you choose or the claude.exe on this PC is read; this tool ships no Anthropic artwork.
 
+# The largest picture in an .ico file. PNG frames are decoded here: Windows PowerShell 5.1 runs .NET Framework in a
+# compatibility mode whose Icon class refuses them ("Requested range extends past the end of the array").
+function Read-IconBitmap([string]$path) {
+  $b = [IO.File]::ReadAllBytes($path)
+  $best = 0; $bw = 0
+  for ($i = 0; $i -lt [BitConverter]::ToUInt16($b, 4); $i++) {
+    $w = [int]$b[6 + 16 * $i]; if ($w -eq 0) { $w = 256 }
+    if ($w -gt $bw) { $bw = $w; $best = $i }
+  }
+  $len = [BitConverter]::ToInt32($b, 6 + 16 * $best + 8); $off = [BitConverter]::ToInt32($b, 6 + 16 * $best + 12)
+  if ($b[$off] -eq 0x89 -and $b[$off + 1] -eq 0x50) {   # \x89PNG
+    $img = [System.Drawing.Image]::FromStream((New-Object IO.MemoryStream -ArgumentList $b, $off, $len))
+    return (New-Object System.Drawing.Bitmap -ArgumentList $img)
+  }
+  (New-Object System.Drawing.Icon -ArgumentList $path, $bw, $bw).ToBitmap()
+}
+
 function Get-ClaudeBitmap([string]$exe) {
   $ico = Join-Path (Split-Path -Parent $exe) 'app.ico'   # Squirrel installs keep the app icon here at full size
-  if (Test-Path -LiteralPath $ico) { try { return (New-Object System.Drawing.Icon -ArgumentList $ico, 256, 256).ToBitmap() } catch { } }
+  if (Test-Path -LiteralPath $ico) { try { return (Read-IconBitmap $ico) } catch { } }
   # ponytail: ExtractAssociatedIcon gives 32x32, so the badge style looks soft without app.ico; SHGetImageList for 256px if it matters
   $i = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
   if ($i) { return $i.ToBitmap() }
@@ -303,7 +320,7 @@ function Still-Running($pids) { foreach ($i in @($pids)) { if ($i -and (Get-Proc
 
 # --- Commands -------------------------------------------------------------------------------------
 
-function Cmd-Add($a) {
+function Cmd-Add([string[]]$a) {
   $name = ''; $default = $false; $color = ''; $icon = 'letter'; $pic = ''
   for ($i = 0; $i -lt $a.Count; $i++) {
     $x = $a[$i]
@@ -338,7 +355,7 @@ function Cmd-Add($a) {
   else { Say "Next: claude-multi-desktop open `"$name`"   (or find `"Claude $name`" in Start) and sign in with the other account." }
 }
 
-function Cmd-Icon($a) {
+function Cmd-Icon([string[]]$a) {
   $name = ''; $icon = ''; $pic = ''; $color = ''
   for ($i = 0; $i -lt $a.Count; $i++) {
     $x = $a[$i]
@@ -365,7 +382,7 @@ function Cmd-Icon($a) {
   Say 'If a pinned taskbar or Start tile still shows the old one, unpin the launcher and pin it again.'
 }
 
-function Cmd-Rename($a) {
+function Cmd-Rename([string[]]$a) {
   if ($a.Count -ne 2) { Die 'usage: claude-multi-desktop rename NAME NEW-NAME' }
   $old = $a[0]; $new = $a[1]
   Check-Name $new
@@ -386,7 +403,7 @@ function Cmd-Rename($a) {
   Say 'If the old launcher was pinned to the taskbar or Start, pin the new one.'
 }
 
-function Cmd-List($a) {
+function Cmd-List([string[]]$a) {
   $ls = @(Get-Launchers)
   if ($a.Count -gt 0 -and $a[0] -eq '--names') { foreach ($l in $ls) { Say (Read-Launcher $l).Name }; return }
   $procs = Get-ClaudeProcs
@@ -403,7 +420,7 @@ function Cmd-List($a) {
   if ($broken) { Say 'A broken launcher opens a claude.exe that is no longer there. Repair it: claude-multi-desktop doctor --fix' }
 }
 
-function Cmd-Open($a) {
+function Cmd-Open([string[]]$a) {
   if ($a.Count -lt 1) { Die 'usage: claude-multi-desktop open NAME' }
   $lnk = Lnk-Path $a[0]
   if (-not (Test-Path -LiteralPath $lnk)) { Die "no launcher named '$($a[0])' (see: claude-multi-desktop list)" }
@@ -412,7 +429,7 @@ function Cmd-Open($a) {
 
 # Ask Claude in one account, several, or every account to quit (as closing its window does), and wait until each has
 # closed. Quit every account before updating Claude Desktop: the update may not install while another account is open.
-function Cmd-Quit($a) {
+function Cmd-Quit([string[]]$a) {
   $all = $false; $force = $false; $names = @()
   foreach ($x in $a) {
     if ($x -eq '--all' -or $x -eq '-a') { $all = $true }
@@ -468,7 +485,7 @@ function Report([string]$k, [string]$m) { Say ('  {0,-7} {1}' -f $k, $m) }
 
 # Check every launcher and what it relies on. With --fix, repair what is safe to repair: a launcher whose claude.exe
 # has moved is pointed at the claude.exe found now, a missing icon is drawn again. Account folders are never changed.
-function Cmd-Doctor($a) {
+function Cmd-Doctor([string[]]$a) {
   $fix = $false
   if ($a.Count -gt 0) { if ($a[0] -eq '--fix') { $fix = $true } else { Die 'usage: claude-multi-desktop doctor [--fix]' } }
   $problems = 0; $fixable = $false; $fixed = 0; $seen = @{}
@@ -528,7 +545,7 @@ function Cmd-Doctor($a) {
   if ($fixed -gt 0) { Say "Fixed $fixed problem(s); nothing else to fix." } else { Say 'No problems found.' }
 }
 
-function Cmd-Remove($a) {
+function Cmd-Remove([string[]]$a) {
   $name = ''; $del = $false; $yes = $false
   foreach ($x in $a) {
     if ($x -eq '--delete-data') { $del = $true }
@@ -599,8 +616,9 @@ function Cmd-Peers {
 
 if ([Environment]::OSVersion.Platform -ne 'Win32NT') { Die 'Claude Desktop launchers need Windows (on a Mac, use the original claude-multi-desktop)' }
 $argv = @($args)
-$cmd = if ($argv.Count -gt 0) { [string]$argv[0] } else { 'help' }
-$rest = if ($argv.Count -gt 1) { @($argv[1..($argv.Count - 1)] | ForEach-Object { [string]$_ }) } else { @() }
+$cmd = 'help'; if ($argv.Count -gt 0) { $cmd = [string]$argv[0] }
+# Not "$rest = if (...) {...}": an if-expression unrolls a one-element array into a bare string.
+[string[]]$rest = @(); if ($argv.Count -gt 1) { $rest = $argv[1..($argv.Count - 1)] }
 switch -exact ($cmd) {
   'add' { Cmd-Add $rest }
   { $_ -eq 'list' -or $_ -eq 'ls' } { Cmd-List $rest }
