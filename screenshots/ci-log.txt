@@ -1,4 +1,4 @@
-﻿claude-multi-desktop Windows end-to-end run, 2026-11-27 11:22:58Z
+﻿claude-multi-desktop Windows end-to-end run, 2026-11-27 14:43:06Z
 OS: Microsoft Windows NT 10.0.26100.0; PowerShell 5.1.26100.33822; screen 1024x768
 Installing Claude Desktop with winget...
      \ 
@@ -53,7 +53,7 @@ screenshot: 01-launchers-in-start-menu.png
   (exit 0)
 > claude-multi-desktop open Personal
   (exit 0)
-windows: Work=197280 Personal=393750
+windows: Work=197226 Personal=197178
 screenshot: 02-two-accounts-side-by-side.png
 > claude-multi-desktop list
   LAUNCHER               STATE  ACCOUNT FOLDER
