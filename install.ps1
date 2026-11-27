@@ -1,0 +1,22 @@
+# Install claude-multi-desktop for the current user: copies it to %LOCALAPPDATA%\Programs\claude-multi-desktop
+# and adds its bin folder to your user PATH. No admin rights needed. Uninstall: .\install.ps1 -Uninstall
+param([switch]$Uninstall)
+$ErrorActionPreference = 'Stop'
+$dest = Join-Path $env:LOCALAPPDATA 'Programs\claude-multi-desktop'
+$bin = Join-Path $dest 'bin'
+$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+$parts = @(([string]$path).Split(';') | Where-Object { $_ })
+
+if ($Uninstall) {
+  if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+  [Environment]::SetEnvironmentVariable('Path', (($parts | Where-Object { $_ -ne $bin }) -join ';'), 'User')
+  Write-Output "Removed $dest (your launchers and account folders are kept)"
+  return
+}
+
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'claude-multi-desktop.ps1') -Destination $dest -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\claude-multi-desktop.cmd') -Destination $bin -Force
+if ($parts -notcontains $bin) { [Environment]::SetEnvironmentVariable('Path', (@($parts) + $bin) -join ';', 'User') }
+Write-Output "Installed to $dest"
+Write-Output 'Open a new terminal, then: claude-multi-desktop add Work'

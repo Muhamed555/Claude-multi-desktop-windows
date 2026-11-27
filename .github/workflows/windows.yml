@@ -1,0 +1,57 @@
+name: windows
+
+on:
+  push:
+    branches: [claude-multi-desktop-windows]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # the last step commits the screenshots back to this branch
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Every script parses
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem -Recurse -Filter *.ps1) {
+            $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+            foreach ($e in $errs) { Write-Host "$($f.Name):$($e.Extent.StartLineNumber): $($e.Message)"; $bad++ }
+          }
+          if ($bad) { exit 1 }
+
+      - name: Tests, tool on Windows PowerShell 5.1
+        shell: powershell
+        run: .\tests\test.ps1
+
+      - name: Tests, tool on PowerShell 7
+        shell: powershell
+        env:
+          CMD_TEST_SHELL: pwsh
+        run: .\tests\test.ps1
+
+      - name: End to end with Claude Desktop, and screenshots
+        if: always()
+        continue-on-error: true
+        shell: powershell
+        run: .\tests\screenshots.ps1
+
+      - name: Commit the screenshots to this branch
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add screenshots
+          git diff --cached --quiet && exit 0
+          git commit -m "Screenshots from the Windows CI run [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
