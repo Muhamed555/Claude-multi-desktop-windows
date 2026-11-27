@@ -1,4 +1,4 @@
-﻿claude-multi-desktop Windows end-to-end run, 2026-11-27 11:02:49Z
+﻿claude-multi-desktop Windows end-to-end run, 2026-11-27 11:13:09Z
 OS: Microsoft Windows NT 10.0.26100.0; PowerShell 5.1.26100.33822; screen 1024x768
 Installing Claude Desktop with winget...
      - 
@@ -50,28 +50,27 @@ Claude Desktop is installed.
   (exit 0)
 screenshot: 01-launchers-in-start-menu.png
 > claude-multi-desktop open Work
-  claude-multi-desktop: no launcher named 'W' (see: claude-multi-desktop list)
-  (exit 1)
+  (exit 0)
 > claude-multi-desktop open Personal
-  claude-multi-desktop: no launcher named 'P' (see: claude-multi-desktop list)
-  (exit 1)
-windows: Work=0 Personal=0
+  (exit 0)
+windows: Work=393840 Personal=1441816
 screenshot: 02-two-accounts-side-by-side.png
 > claude-multi-desktop list
   LAUNCHER               STATE  ACCOUNT FOLDER
   Claude Main            -      %APPDATA%\Claude
-  Claude Personal        -      %APPDATA%\Claude-Personal
-  Claude Work            -      %APPDATA%\Claude-Work
+  Claude Personal        open   %APPDATA%\Claude-Personal
+  Claude Work            open   %APPDATA%\Claude-Work
   (exit 0)
 screenshot: 03-terminal-list-and-quit.png
 > claude-multi-desktop list
   LAUNCHER               STATE  ACCOUNT FOLDER
   Claude Main            -      %APPDATA%\Claude
-  Claude Personal        -      %APPDATA%\Claude-Personal
-  Claude Work            -      %APPDATA%\Claude-Work
+  Claude Personal        open   %APPDATA%\Claude-Personal
+  Claude Work            open   %APPDATA%\Claude-Work
   (exit 0)
 > claude-multi-desktop quit --all --force
-  No Claude window was open.
+  Forced   Claude Personal: ended after 20s
+  Forced   Claude Work: ended after 20s
   (exit 0)
 rendered: 04-icons.png
 Real Claude Desktop used: True
