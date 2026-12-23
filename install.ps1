@@ -21,4 +21,9 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\claude-multi-desktop.cmd') 
 Get-ChildItem -LiteralPath $dest -Recurse -File | Unblock-File
 if ($parts -notcontains $bin) { [Environment]::SetEnvironmentVariable('Path', (@($parts) + $bin) -join ';', 'User') }
 Write-Output "Installed to $dest"
-Write-Output 'Open a new terminal, then: claude-multi-desktop add Work'
+# A window that is already open keeps its old PATH, and so does every new tab of the app that hosts it.
+if (@($env:Path.Split(';')) -notcontains $bin) {
+  Write-Output 'To use it in this window, run this line first (a new PowerShell window from the Start menu does not need it):'
+  Write-Output '  $env:Path += ";$env:LOCALAPPDATA\Programs\claude-multi-desktop\bin"'
+}
+Write-Output 'Then: claude-multi-desktop add Work'

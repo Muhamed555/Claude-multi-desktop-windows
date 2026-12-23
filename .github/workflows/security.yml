@@ -1,0 +1,34 @@
+name: security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '23 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Privacy check (approved commands only, no network, no sign-in data)
+        shell: powershell
+        run: .\tests\privacy.ps1
+
+      - name: PSScriptAnalyzer (errors and security rules)
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) { Install-Module PSScriptAnalyzer -Scope CurrentUser -Force }
+          $rules = 'PSAvoidUsingInvokeExpression', 'PSAvoidUsingPlainTextForPassword', 'PSAvoidUsingConvertToSecureStringWithPlainText',
+            'PSAvoidUsingUsernameAndPasswordParams', 'PSAvoidUsingAllowUnencryptedAuthentication', 'PSAvoidUsingBrokenHashAlgorithms',
+            'PSAvoidUsingComputerNameHardcoded'
+          $found = @(Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error) + @(Invoke-ScriptAnalyzer -Path . -Recurse -IncludeRule $rules)
+          $found | Format-Table RuleName, Severity, ScriptName, Line, Message -Wrap
+          if ($found.Count) { exit 1 }

@@ -39,15 +39,9 @@ jobs:
           Write-Host "script $v, plugin $plugin, marketplace $market, changelog entry $log"
           if ($plugin -ne $v -or $market -ne $v -or -not $log) { exit 1 }
 
-      - name: Tests, tool on Windows PowerShell 5.1
+      - name: Tests, on Windows PowerShell 5.1 and PowerShell 7
         shell: powershell
-        run: .\tests\test.ps1
-
-      - name: Tests, tool on PowerShell 7
-        shell: powershell
-        env:
-          CMD_TEST_SHELL: pwsh
-        run: .\tests\test.ps1
+        run: .\tests\run-all.ps1
 
       - name: Install, run the installed command, uninstall
         shell: powershell

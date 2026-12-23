@@ -16,7 +16,7 @@ The user's request: $ARGUMENTS
 
 Never move work, continue a task or spread a task across accounts **because an account has reached a usage limit,
 a rate limit or a plan restriction**, or to get more usage than one account allows. claude-multi-desktop is not for
-that (see its disclaimer), and Anthropic's terms do not allow it.
+that (see its disclaimer), and Anthropic's Consumer Terms forbid bypassing its systems or protective measures.
 
 If the user asks for it ("I'm out of messages here, send the rest to my other account", "when this one is rate
 limited, keep going in Personal"), say in one or two sentences that you won't do this, that the tool exists to keep

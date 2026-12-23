@@ -5,12 +5,19 @@
 Set-StrictMode -Version 1
 $ErrorActionPreference = 'Stop'
 
-$VERSION = '0.1.0'
+$VERSION = '0.2.0'
 $SUPPORT = $env:APPDATA
 $DEFAULT_DIR = Join-Path $SUPPORT 'Claude'
 $APPS_DIR = if ($env:CMD_APPS_DIR) { $env:CMD_APPS_DIR } else { Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs' }
 $ICONS_DIR = Join-Path $env:LOCALAPPDATA 'claude-multi-desktop\icons'
 $CLAUDE_HOME = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
+# The packaged (MSIX) Claude Desktop lives in a WindowsApps folder whose name changes with every update; this alias
+# does not. Windows redirects what a packaged app writes under AppData into the package, where uninstalling Claude
+# deletes it, so accounts for the packaged Claude are kept outside AppData.
+$FAMILY = 'Claude_pzs8sxrjxfjjc'
+$ALIAS = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\claude-desktop.exe'
+$PACKAGED_ROOT = Join-Path $env:USERPROFILE '.claude-multi-desktop'
+$PACKAGE_ROAMING = Join-Path $env:LOCALAPPDATA "Packages\$FAMILY\LocalCache\Roaming"
 $MARKER = 'claude-multi-desktop launcher'
 $PALETTE = '3B6FD8', '2E9D6A', '7A5AE0', '1F9AA8', 'D2504B', 'C98A12', 'C8508A', '5C6470'
 
@@ -48,7 +55,7 @@ ICON is one of:
   C:\path\image   any picture (PNG, JPEG, BMP, GIF, ICO, ...)
 
 Launchers go to your Start menu (set CMD_APPS_DIR to change it). Each new account keeps its
-sign-in and chats in %APPDATA%\Claude-NAME. Claude Code in every account reads the same
+sign-in and chats in its own folder (list shows where). Claude Code in every account reads the same
 %USERPROFILE%\.claude, so skills, CLAUDE.md, memory and MCP servers are shared and sessions
 in different accounts can message each other.
 
@@ -62,17 +69,49 @@ to use. Do not use it to get around usage limits or to share accounts.
 function Test-Claude([string]$p) { [bool]$p -and (Test-Path -LiteralPath $p -PathType Leaf) }
 
 function Find-Claude {
-  $c = @($env:CLAUDE_APP, (Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'),
+  $c = @($env:CLAUDE_APP, $ALIAS, (Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'),
     (Join-Path $env:LOCALAPPDATA 'Programs\Claude\claude.exe'))
   if ($env:ProgramFiles) { $c += Join-Path $env:ProgramFiles 'Claude\claude.exe' }
   foreach ($p in $c) { if (Test-Claude $p) { return (Resolve-Path -LiteralPath $p).ProviderPath } }
   return $null
 }
 
+$NOT_FOUND = '(claude.exe) not found: no installed Claude app, and nothing in %LOCALAPPDATA%\AnthropicClaude or Program Files (set CLAUDE_APP=C:\path\to\claude.exe)'
+
 function Need-Claude {
   $c = Find-Claude
-  if (-not $c) { Die "Claude Desktop (claude.exe) not found in %LOCALAPPDATA%\AnthropicClaude or Program Files (set CLAUDE_APP=C:\path\to\claude.exe)" }
+  if (-not $c) { Die "Claude Desktop $NOT_FOUND" }
   $c
+}
+
+function Test-Packaged { (Norm (Find-Claude)) -eq (Norm $ALIAS) }
+
+# Where the account Claude opens by itself keeps its data. The packaged Claude moved it more than once.
+function Get-DefaultDirs { @((Join-Path $env:LOCALAPPDATA "Claude-Data\$FAMILY"), (Join-Path $PACKAGE_ROAMING 'Claude'), $DEFAULT_DIR) }
+function Get-DefaultDir {
+  if (Test-Packaged) { foreach ($d in Get-DefaultDirs) { if (Test-Path -LiteralPath $d -PathType Container) { return $d } } }
+  $DEFAULT_DIR
+}
+function Test-DefaultDir([string]$d) { [bool]$d -and @(Get-DefaultDirs | Where-Object { (Norm $_) -eq (Norm $d) }).Count -gt 0 }
+
+# The folder of account NAME: an existing one, so adding a removed launcher again brings its sign-in back, or a new one.
+function Get-AccountDir([string]$n) {
+  $old = Join-Path $SUPPORT "Claude-$n"; $new = Join-Path $PACKAGED_ROOT "Claude-$n"
+  $order = if (Test-Packaged) { $new, $old } else { $old, $new }
+  foreach ($d in $order) { if (Test-Path -LiteralPath $d) { return $d } }
+  $order[0]
+}
+
+# Where Windows really put files the packaged Claude wrote to a folder in %APPDATA% (nothing for any other folder).
+function Get-PackageCopy([string]$d) {
+  if ((Norm $d).StartsWith((Norm $SUPPORT) + '\')) { Join-Path $PACKAGE_ROAMING $d.Substring($SUPPORT.TrimEnd('\').Length + 1) }
+}
+
+function Get-AccountFolders {
+  foreach ($root in $SUPPORT, $PACKAGED_ROOT) {
+    Get-ChildItem -LiteralPath $root -Directory -Filter 'Claude-*' -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -ne 'Claude-NativeHost' }   # Claude's own folder for its browser extension
+  }
 }
 
 function Check-Name([string]$n) {
@@ -80,6 +119,7 @@ function Check-Name([string]$n) {
     Die "name must be 1-30 letters, digits, spaces, '-' or '_', starting with a letter or digit: '$n'"
   }
   if ($n -match '[- ]?3p$') { Die "names ending in '3p' clash with folders Claude Desktop creates itself" }
+  if ($n -eq 'NativeHost') { Die "'NativeHost' is a folder Claude Desktop uses itself" }
   if ($n.EndsWith(' ')) { Die 'name must not end with a space' }
 }
 
@@ -91,7 +131,10 @@ function Norm([string]$p) {
   $p.TrimEnd('\').ToLowerInvariant()
 }
 function Show-Path([string]$p) {
-  if ($p -and $p.StartsWith($env:APPDATA, [StringComparison]::OrdinalIgnoreCase)) { return '%APPDATA%' + $p.Substring($env:APPDATA.Length) }
+  foreach ($v in 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE') {
+    $root = [Environment]::GetEnvironmentVariable($v)
+    if ($p -and $root -and $p.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) { return "%$v%" + $p.Substring($root.Length) }
+  }
   $p
 }
 function Default-Color([string]$n) {
@@ -102,7 +145,8 @@ function Check-Color([string]$c) { if ($c -notmatch '^[0-9A-Fa-f]{6}$') { Die '-
 
 # --- Launchers (.lnk shortcuts) -------------------------------------------------------------------
 # A launcher is a shortcut to claude.exe with --user-data-dir. Its Description holds the marker, the icon
-# style and the colour, so the shortcut is the only record this tool keeps.
+# style and the colour, so the shortcut is the only record this tool keeps. The default account gets no
+# --user-data-dir: Claude then opens its own folder, wherever this version keeps it.
 
 $script:WSH = $null
 function Shortcut([string]$lnk) {
@@ -120,10 +164,12 @@ function Read-Launcher([string]$lnk) {
   if ($l.Arguments -match '--user-data-dir="([^"]*)"') { $dir = $Matches[1] }
   if ($l.Description -match 'icon=(\w+)') { $style = $Matches[1] }
   if ($l.Description -match 'color=([0-9A-Fa-f]{6})') { $color = $Matches[1] }
+  $pinned = Test-DefaultDir $dir   # made by 0.1.0, which named the default folder
+  if ($pinned -or (-not $dir -and $l.Description -match 'account=default')) { $dir = Get-DefaultDir }
   $name = [IO.Path]::GetFileNameWithoutExtension($lnk).Substring(7)
   if (-not $color) { $color = Default-Color $name }
   New-Object PSObject -Property @{
-    Path = $lnk; Name = $name; Target = $l.TargetPath; Dir = $dir
+    Path = $lnk; Name = $name; Target = $l.TargetPath; Dir = $dir; PinnedDefault = $pinned
     Style = $style; Color = $color; Icon = ($l.IconLocation -replace ',-?\d+$', '')
   }
 }
@@ -131,9 +177,10 @@ function Read-Launcher([string]$lnk) {
 function Write-Launcher([string]$lnk, [string]$target, [string]$dir, [string]$style, [string]$color, [string]$icon) {
   $l = Shortcut $lnk
   $l.TargetPath = $target
-  $l.Arguments = "--user-data-dir=`"$dir`""
+  $isDefault = Test-DefaultDir $dir
+  $l.Arguments = if ($isDefault) { '' } else { "--user-data-dir=`"$dir`"" }
   $l.WorkingDirectory = Split-Path -Parent $target
-  $l.Description = "$MARKER | icon=$style | color=$color"
+  $l.Description = "$MARKER | icon=$style | color=$color$(if ($isDefault) { ' | account=default' })"
   if ($icon) { $l.IconLocation = "$icon,0" }
   $l.Save()
 }
@@ -171,6 +218,12 @@ function Read-IconBitmap([string]$path) {
 }
 
 function Get-ClaudeBitmap([string]$exe) {
+  if ((Norm $exe) -eq (Norm $ALIAS)) {   # the alias itself has no icon
+    try {
+      $assets = Join-Path (Get-AppxPackage -Name Claude | Select-Object -First 1).InstallLocation 'assets'
+      return (New-Object System.Drawing.Bitmap -ArgumentList (Join-Path $assets 'Square44x44Logo.targetsize-256_altform-unplated.png'))
+    } catch { }
+  }
   $ico = Join-Path (Split-Path -Parent $exe) 'app.ico'   # Squirrel installs keep the app icon here at full size
   if (Test-Path -LiteralPath $ico) { try { return (Read-IconBitmap $ico) } catch { } }
   try {   # the 256 px icon inside claude.exe; ExtractAssociatedIcon below only gives 32 px
@@ -273,6 +326,7 @@ function Draw-Icon([string]$name, [string]$style, [string]$color, [string]$pic) 
   }
   $bytes = $null
   try { $bytes = Make-Icon $style $letter $color $src } catch { $bytes = $null }
+  if (-not $bytes -and $style -eq 'claude') { Say 'note: could not read the Claude icon, so the icon is a coloured letter'; return (Draw-Icon $name 'letter' $color '') }
   if (-not $bytes) { Say 'note: could not draw an icon; the launcher works without one'; return $null }
   $sha = New-Object Security.Cryptography.SHA1Managed
   $hash = ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').Substring(0, 8).ToLowerInvariant()
@@ -308,6 +362,14 @@ function Get-DataDirArg([string]$cmd) {
   $null
 }
 
+# The packaged Claude runs from ...\WindowsApps\Claude_VERSION_..., on whichever drive Windows put it. CMD_PACKAGE_DIR
+# is for the tests: it limits this to their stand-in, so they can never close the real Claude.
+function Test-PackagedExe([string]$exe) {
+  if ($exe -notmatch ('\\windowsapps\\claude_[^\\]+__' + $FAMILY.Split('_')[1] + '\\app\\claude\.exe$')) { return $false }
+  if ($env:CMD_PACKAGE_DIR) { return $exe.StartsWith((Norm $env:CMD_PACKAGE_DIR) + '\') }
+  Test-Path -LiteralPath $ALIAS
+}
+
 # Main Claude Desktop processes (helpers carry --type= and close with their main process). Only claude.exe files
 # inside a Claude Desktop folder count, so the Claude Code CLI (also claude.exe) is never mistaken for an account.
 function Get-ClaudeProcs {
@@ -316,18 +378,18 @@ function Get-ClaudeProcs {
   @(Get-CimInstance Win32_Process -Filter "Name='claude.exe'" | Where-Object {
       $exe = Norm $_.ExecutablePath
       $_.CommandLine -and $_.CommandLine -notmatch '\s"?--type=' -and $exe -and
-      @($roots | Where-Object { $exe.StartsWith($_) }).Count -gt 0
+      (@($roots | Where-Object { $exe.StartsWith($_) }).Count -gt 0 -or (Test-PackagedExe $exe))
     })
 }
 
 function Get-AccountPids([string]$dir, $procs) {
   $want = Norm $dir
-  $isDefault = ($want -eq (Norm $DEFAULT_DIR))
+  $isDefault = Test-DefaultDir $dir
   foreach ($p in @($procs)) {
     if (-not $p) { continue }   # an empty result arrives as $null
     $d = Get-DataDirArg $p.CommandLine
     # The default account also runs when Claude is opened the normal way, with no flag at all.
-    if (($d -and (Norm $d) -eq $want) -or (-not $d -and $isDefault)) { [int]$p.ProcessId }
+    if (($d -and (Norm $d) -eq $want) -or ($isDefault -and (-not $d -or (Test-DefaultDir $d)))) { [int]$p.ProcessId }
   }
 }
 
@@ -357,18 +419,23 @@ function Cmd-Add([string[]]$a) {
 
   $lnk = Lnk-Path $name
   if (Test-Path -LiteralPath $lnk) { Die "'$lnk' already exists (remove it first)" }
-  $dir = if ($default) { $DEFAULT_DIR } else { Join-Path $SUPPORT "Claude-$name" }
+  $dir = if ($default) { Get-DefaultDir } else { Get-AccountDir $name }
   foreach ($o in @(Get-Launchers)) {
     if ((Norm (Read-Launcher $o).Dir) -eq (Norm $dir)) { Die "'$o' already opens that account" }
   }
   New-Item -ItemType Directory -Force -Path $APPS_DIR | Out-Null
+  if (-not $default) { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dir) | Out-Null }
   $ico = Draw-Icon $name $icon $color $pic
   Write-Launcher $lnk $claude $dir $icon $color $ico
 
   Say "Created  $lnk"
   Say "Account  $(Show-Path $dir)"
   if ($default) { Say 'This launcher opens the account you already use, even while other accounts are open.' }
-  else { Say "Next: claude-multi-desktop open `"$name`"   (or find `"Claude $name`" in Start) and sign in with the other account." }
+  else {
+    Say "Next: claude-multi-desktop open `"$name`"   (or find `"Claude $name`" in Start) and sign in with the other account."
+    Say 'Sign in there with "Continue with email", and open the emailed link on your phone: it shows a code to type into that window.'
+    Say 'Google sign-in does not work here: Windows sends its "Open Claude" link to your main account.'
+  }
 }
 
 function Cmd-Icon([string[]]$a) {
@@ -462,8 +529,8 @@ function Cmd-Quit([string[]]$a) {
   if ($all -and $names.Count -eq 0) {
     foreach ($l in @(Get-Launchers)) { $r = Read-Launcher $l; $targets += New-Object PSObject -Property @{ Label = "Claude $($r.Name)"; Dir = $r.Dir } }
     # Claude opened the normal way uses the default folder, whether or not a launcher points at it.
-    if (-not @($targets | Where-Object { (Norm $_.Dir) -eq (Norm $DEFAULT_DIR) }).Count) {
-      $targets += New-Object PSObject -Property @{ Label = 'Claude (default account)'; Dir = $DEFAULT_DIR }
+    if (-not @($targets | Where-Object { Test-DefaultDir $_.Dir }).Count) {
+      $targets += New-Object PSObject -Property @{ Label = 'Claude (default account)'; Dir = (Get-DefaultDir) }
     }
   } elseif (-not $all -and $names.Count -gt 0) {
     foreach ($n in $names) {
@@ -518,7 +585,7 @@ function Cmd-Doctor([string[]]$a) {
 
   $claude = Find-Claude
   if ($claude) { Report 'ok' "Claude Desktop at $claude" }
-  else { $problems++; Report 'PROBLEM' 'claude.exe not found in %LOCALAPPDATA%\AnthropicClaude or Program Files (set CLAUDE_APP=C:\path\to\claude.exe)' }
+  else { $problems++; Report 'PROBLEM' "Claude Desktop $NOT_FOUND" }
   if (Test-Path -LiteralPath $CLAUDE_HOME -PathType Container) { Report 'ok' "Claude Code settings at $CLAUDE_HOME, shared by every account" }
   else { Report 'note' "no $CLAUDE_HOME yet; Claude Code makes it the first time it runs" }
 
@@ -537,6 +604,14 @@ function Cmd-Doctor([string[]]$a) {
         Report 'PROBLEM' "${label}: opens $($r.Target), which is not there"
       }
     }
+    elseif ($r.PinnedDefault -and (Test-Packaged)) {   # that folder is not the one this Claude uses any more
+      $issues = $true
+      if ($fix) { Write-Launcher $l $claude $r.Dir $r.Style $r.Color ''; $fixed++; Report 'fixed' "${label}: now opens the account Claude itself opens" }
+      else { $problems++; $fixable = $true; Report 'PROBLEM' "${label}: opens the folder an older Claude used, so it would start signed out" }
+    }
+    if ((Test-Packaged) -and (Get-PackageCopy $r.Dir)) {
+      Report 'note' "$label keeps its data in %APPDATA%, which Windows stores inside the Claude package; uninstalling Claude deletes it"
+    }
     $key = Norm $r.Dir
     if ($seen.ContainsKey($key)) { $issues = $true; $problems++; Report 'PROBLEM' "$label and $($seen[$key]) open the same account; remove one of them" }
     else { $seen[$key] = $label }
@@ -554,7 +629,7 @@ function Cmd-Doctor([string[]]$a) {
   }
 
   # Folders whose launcher was removed still hold a sign-in and chats; adding the launcher again brings them back.
-  foreach ($d in @(Get-ChildItem -LiteralPath $SUPPORT -Directory -Filter 'Claude-*' -ErrorAction SilentlyContinue)) {
+  foreach ($d in @(Get-AccountFolders)) {
     $n = $d.Name.Substring(7)
     if ($n -cnotmatch '^[A-Za-z0-9][A-Za-z0-9 _-]{0,29}$' -or $n -match '[- ]?3p$') { continue }
     if ($seen.ContainsKey((Norm $d.FullName))) { continue }
@@ -584,33 +659,37 @@ function Cmd-Remove([string[]]$a) {
   $r = Read-Launcher $lnk
   $dir = $r.Dir
   if ($del) {   # check before anything is removed, so a refusal leaves the launcher in place
-    if ((Norm $dir) -eq (Norm $DEFAULT_DIR)) { Die 'refusing to delete your default Claude folder' }
-    if (-not (Norm $dir).StartsWith((Norm (Join-Path $SUPPORT 'Claude-')))) { Die "refusing to delete '$dir': not a folder this tool creates" }
+    if (Test-DefaultDir $dir) { Die 'refusing to delete your default Claude folder' }
+    if (-not @($SUPPORT, $PACKAGED_ROOT | Where-Object { (Norm $dir).StartsWith((Norm (Join-Path $_ 'Claude-'))) }).Count) { Die "refusing to delete '$dir': not a folder this tool creates" }
     if (@(Get-AccountPids $dir (Get-ClaudeProcs)).Count -gt 0) { Die 'that account is still open; quit its window and run remove again' }
+    if (-not $yes) {
+      $reply = Read-Host "Delete $dir (sign-in and chats of `"$name`")? Type the name to confirm"
+      if ($reply -ne $name) { Die 'nothing was removed or deleted' }
+    }
   }
   Remove-Item -LiteralPath $lnk -Force
   Remove-OldIcon $r.Icon ''
   Say "Removed  $lnk"
   if (-not $del) { Say "Kept the account folder $(Show-Path $dir) (sign-in and chats). Add --delete-data to delete it."; return }
-  if (-not $yes) {
-    $reply = Read-Host "Delete $dir (sign-in and chats of `"$name`")? Type the name to confirm"
-    if ($reply -ne $name) { Die 'not deleted' }
+  $found = $false
+  foreach ($d in @($dir) + @(Get-PackageCopy $dir)) {   # both, or a sign-in would survive inside the Claude package
+    if (-not $d -or -not (Test-Path -LiteralPath $d)) { continue }
+    Remove-Item -LiteralPath $d -Recurse -Force; $found = $true
+    Say "Deleted  $(Show-Path $d)"
   }
-  if (-not (Test-Path -LiteralPath $dir)) { Say "Nothing to delete at $(Show-Path $dir)"; return }
-  Remove-Item -LiteralPath $dir -Recurse -Force
-  Say "Deleted  $(Show-Path $dir)"
+  if (-not $found) { Say "Nothing to delete at $(Show-Path $dir)" }
 }
 
 # Which account folder a Claude Code session started from (Claude Desktop records its sessions there).
 function Profile-Of([string]$hostId) {
   $h = $hostId -replace '^local_', ''
   if (-not $h) { return 'terminal' }
-  $dirs = @($DEFAULT_DIR) + @(Get-ChildItem -LiteralPath $SUPPORT -Directory -Filter 'Claude-*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+  $dirs = @(Get-DefaultDirs) + @(Get-AccountFolders | ForEach-Object { $_.FullName; Get-PackageCopy $_.FullName })
   foreach ($d in $dirs) {
     $s = Join-Path $d 'claude-code-sessions'
     if (-not (Test-Path -LiteralPath $s -PathType Container)) { continue }
     $hit = Get-ChildItem -LiteralPath $s -Recurse -File | Select-String -SimpleMatch -Pattern $h -List | Select-Object -First 1
-    if ($hit) { $label = Split-Path -Leaf $d; if ($label -eq 'Claude') { return 'default' }; return $label.Substring(7) }
+    if ($hit) { if (Test-DefaultDir $d) { return 'default' }; return (Split-Path -Leaf $d).Substring(7) }
   }
   '?'
 }

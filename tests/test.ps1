@@ -1,6 +1,8 @@
 # Tests for claude-multi-desktop on Windows. They run in a throwaway APPDATA, LOCALAPPDATA and USERPROFILE with a
 # stand-in claude.exe, and never open Claude Desktop. Run with Windows PowerShell 5.1:  powershell -File tests\test.ps1
-# CMD_TEST_SHELL=pwsh runs the tool itself with PowerShell 7 instead.
+# CMD_TEST_SHELL=pwsh runs the tool itself with PowerShell 7 instead. -Part 1 or -Part 2 runs one half; run-all.ps1
+# runs every half and shell at the same time.
+param([ValidateSet(0, 1, 2)][int]$Part = 0)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Tool = Join-Path $Root 'claude-multi-desktop.ps1'
@@ -71,6 +73,7 @@ function Line([string]$re) { [bool](($script:Out -split "`n") -match $re) }
 try {
   Write-Host "claude-multi-desktop tests (tool runs in $Shell)"
 
+  if ($Part -ne 2) {
   Check 'version prints' { (Run version) -eq 0 -and (Has '(Windows)') }
   Check 'help prints' { (Run help) -eq 0 -and (Has 'Usage:') }
 
@@ -84,7 +87,7 @@ try {
   Check 'add a name with a space' { (Run add 'Client A' --color '#2E9D6A') -eq 0 }
   Check 'colour is recorded' { (Lnk 'Client A').Description.Contains('color=2E9D6A') }
   Check 'add a launcher for the default account' { (Run add Main --default) -eq 0 }
-  Check 'default launcher uses the default folder' { (Lnk Main).Arguments -eq "--user-data-dir=`"$Support\Claude`"" }
+  Check 'default launcher lets Claude pick its own folder' { (Lnk Main).Arguments -eq '' -and (Lnk Main).Description.Contains('account=default') }
 
   # refusals
   Check 'refuse a duplicate name' { (Run add Work) -ne 0 }
@@ -94,6 +97,7 @@ try {
   Check 'refuse a quote in the name' { (Run add 'a\"b') -ne 0 }
   Check 'refuse a dollar sign in the name' { (Run add 'a$b') -ne 0 }
   Check 'refuse names ending in 3p' { (Run add Team-3p) -ne 0 }
+  Check 'refuse the name of a folder Claude uses itself' { (Run add NativeHost) -ne 0 }
   Check 'refuse a bad colour' { (Run add Blue --color nothex) -ne 0 }
   Check 'refuse an unknown command' { (Run frobnicate) -ne 0 }
   Check 'refuse opening a missing launcher' { (Run open Nobody) -ne 0 }
@@ -153,18 +157,22 @@ try {
   Check 'doctor finds a launcher whose claude.exe is gone' { (Run doctor) -ne 0 }
   Check 'list marks that launcher broken' { (Run list) -eq 0 -and (Line '^Claude Moved +broken') }
   Remove-Item (IconOf Moved)
-  New-Item -ItemType Directory -Path "$Support\Claude-Old" | Out-Null
+  New-Item -ItemType Directory -Path "$Support\Claude-Old", "$Support\Claude-NativeHost" | Out-Null
   Check 'doctor --fix repairs them' { (Run doctor --fix) -eq 0 }
   $fixOut = $script:Out
   Check 'repaired launcher opens the claude.exe found now' { (Lnk Moved).TargetPath -eq $env:CLAUDE_APP }
   Check 'repaired launcher keeps its account folder' { (Lnk Moved).Arguments -eq "--user-data-dir=`"$Support\Claude-Moved`"" }
   Check 'lost icon is drawn again' { Valid-Icon (IconOf Moved) }
   Check 'doctor names a folder whose launcher was removed' { $fixOut.Contains('claude-multi-desktop add "Old"') }
+  Check 'doctor does not offer a folder Claude uses itself' { -not $fixOut.Contains('NativeHost') }
   Check 'doctor passes after --fix' { (Run doctor) -eq 0 }
   Copy-Item "$env:CMD_APPS_DIR\Claude Moved.lnk" "$env:CMD_APPS_DIR\Claude Moved - Copy.lnk"   # what copying it in Explorer makes
   Check 'doctor finds two launchers for one account' { (Run doctor) -ne 0 }
   Remove-Item "$env:CMD_APPS_DIR\Claude Moved - Copy.lnk"; Run remove Moved | Out-Null
   Check 'refuse an unknown doctor option' { (Run doctor --frobnicate) -ne 0 }
+
+  } else { Run add Work | Out-Null; Run add 'Client A' | Out-Null; Run add Main --default | Out-Null }
+  if ($Part -ne 1) {
 
   # quit: the stand-in plays Claude in one account, then in several, then one that will not close
   $work = "$Support\Claude-Work"
@@ -208,6 +216,7 @@ try {
   Check 'account folder still there' { Test-Path $work }
   Check 'launcher gone' { -not (Test-Path "$env:CMD_APPS_DIR\Claude Work.lnk") }
   Run add Work | Out-Null
+  Check 'declining --delete-data deletes nothing' { $ErrorActionPreference = 'Continue'; ('no' | & $Shell -NoProfile -ExecutionPolicy Bypass -File $Tool remove Work --delete-data 2>&1) | Out-Null; $LASTEXITCODE -ne 0 -and (Test-Path $work) -and (Test-Path "$env:CMD_APPS_DIR\Claude Work.lnk") }
   Check 'remove --delete-data --yes deletes the folder' { (Run remove Work --delete-data --yes) -eq 0 }
   Check 'account folder deleted' { -not (Test-Path $work) }
   New-Item -ItemType Directory -Path "$Support\Claude" -Force | Out-Null
@@ -240,6 +249,7 @@ try {
   Check 'the .cmd shim runs the tool with a quoted name' { $code -eq 0 -and (Test-Path "$env:CMD_APPS_DIR\Claude Shim Test.lnk") }
   $o = & $Shim frobnicate 2>&1; $code = $LASTEXITCODE; $ErrorActionPreference = $old
   Check 'the .cmd shim passes the exit code on' { $code -ne 0 }
+  }
 } finally {
   Stop-StandIns
   Remove-Item -LiteralPath $T -Recurse -Force -ErrorAction SilentlyContinue

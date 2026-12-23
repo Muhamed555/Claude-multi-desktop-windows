@@ -54,11 +54,13 @@ function Main-Pid([string]$dirPart) { # the Claude main process whose --user-dat
 # 1. Install Claude Desktop (best effort; the log records where it landed)
 $real = $false
 $known = Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'
+$alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\claude-desktop.exe'   # the packaged (MSIX) Claude
+function Test-Installed { (Test-Path $known) -or (Test-Path $alias) }
 if (Get-Command winget -ErrorAction SilentlyContinue) {
   Log 'Installing Claude Desktop with winget...'
   winget install --id Anthropic.Claude -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | Select-Object -Last 5 | ForEach-Object { Log "  $_" }
 } else { Log 'winget is not available' }
-if (-not (Test-Path $known)) {
+if (-not (Test-Installed)) {
   Log 'Trying the installer from claude.ai...'
   try {
     $setup = Join-Path $env:RUNNER_TEMP 'Claude-Setup.exe'
@@ -66,13 +68,13 @@ if (-not (Test-Path $known)) {
     Start-Process $setup -ArgumentList '--silent' -Wait
   } catch { Log "  download or install failed: $_" }
 }
-$end = (Get-Date).AddSeconds(120); while (-not (Test-Path $known) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 2 }
+$end = (Get-Date).AddSeconds(120); while (-not (Test-Installed) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 2 }
 Log 'Where claude.exe is:'
 foreach ($d in @("$env:LOCALAPPDATA\AnthropicClaude", "$env:LOCALAPPDATA\Programs", $env:ProgramFiles)) {
   Get-ChildItem -LiteralPath $d -Filter 'claude.exe' -Recurse -Depth 3 -ErrorAction SilentlyContinue | ForEach-Object { Log "  $($_.FullName)" }
 }
 Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue | ForEach-Object { Log "  appx: $($_.PackageFullName) at $($_.InstallLocation)" }
-if (Test-Path $known) { $real = $true; Log 'Claude Desktop is installed.' }
+if (Test-Installed) { $real = $true; Log 'Claude Desktop is installed.' }
 else {
   # Fall back to a stand-in window so the launcher flow can still be shown; every caption says so.
   Log 'Claude Desktop could not be installed here; using a stand-in claude.exe for the screenshots.'
